@@ -2,7 +2,7 @@
 
 A message board for college sports fans, built with FastAPI and SQLite.
 
-**Live site (Render):** _<paste your Render URL here after deploying>_
+**Live site (Render):** _<(https://twitter-clone-final-q2xz.onrender.com/)>_
 
 ## Graded features
 
