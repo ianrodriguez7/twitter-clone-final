@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Home{% endblock %}
+
+{% block content %}
+  <img src="{{ url_for('static', path='logo.svg') }}" alt="College Sports logo" width="72">
+
+  <form method="get" action="/" class="search">
+    <input name="q" value="{{ q }}" placeholder="Search posts">
+    <button>Search</button>
+    {% if q %}<a href="/">Clear</a>{% endif %}
+  </form>
+
+  {% if q %}
+    <p class="note">Showing results for "{{ q }}" — {{ total }} found.</p>
+  {% endif %}
+
+  {% if messages %}
+    {% for message in messages %}
+      <article data-message-id="{{ message.id }}">
+        <p>{{ message.message }}</p>
+        <p class="meta">
+          {{ message.username }} ·
+          <time datetime="{{ message.created_at }}">{{ message.readable_time }}</time>
+          {% if message.edited_at %}<span class="edited">(edited)</span>{% endif %}
+        </p>
+        {% if user and message.sender_id == user.id %}
+          <p class="controls">
+            <a href="/edit_message/{{ message.id }}">Edit</a>
+            <form method="post" action="/delete_message/{{ message.id }}">
+              <button>Delete</button>
+            </form>
+          </p>
+        {% endif %}
+      </article>
+    {% endfor %}
+  {% else %}
+    <p class="note">No posts {% if q %}match your search{% else %}yet{% endif %}.</p>
+  {% endif %}
+
+  <nav class="pager">
+    {% if has_prev %}
+      <a href="/?page={{ page - 1 }}{% if q %}&q={{ q | urlencode }}{% endif %}">Previous</a>
+    {% endif %}
+    {% if has_next %}
+      <a href="/?page={{ page + 1 }}{% if q %}&q={{ q | urlencode }}{% endif %}">Next</a>
+    {% endif %}
+  </nav>
+{% endblock %}

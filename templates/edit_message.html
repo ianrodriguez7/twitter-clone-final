@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block title %}Edit message{% endblock %}
+
+{% block content %}
+  <h2>Edit message</h2>
+  <form method="post" action="/edit_message/{{ message.id }}">
+    <label>Message<br>
+      <textarea name="message" rows="3" required>{{ message.message }}</textarea>
+    </label>
+    <button>Save</button>
+  </form>
+{% endblock %}

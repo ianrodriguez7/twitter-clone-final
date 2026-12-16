@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}College Sports{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+  <h1>&#9733; College Sports &#9733;</h1>
+  <nav>
+    <a href="/">Home</a>
+    {% if user %}
+      <a href="/create_message">New message</a>
+      <a href="/logout">Log out</a>
+      <span class="who">Signed in as {{ user.username }}</span>
+    {% else %}
+      <a href="/login">Log in</a>
+      <a href="/create_user">Create account</a>
+    {% endif %}
+  </nav>
+  {% block content %}{% endblock %}
+</body>
+</html>

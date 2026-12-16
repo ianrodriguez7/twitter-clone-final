@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block title %}New message{% endblock %}
+
+{% block content %}
+  <h2>New message</h2>
+  <form method="post" action="/create_message">
+    <label>Message<br>
+      <textarea name="message" rows="3" required></textarea>
+    </label>
+    <button>Post</button>
+  </form>
+{% endblock %}
