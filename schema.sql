@@ -4,7 +4,8 @@ CREATE TABLE users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
     password TEXT NOT NULL,
-    age INTEGER
+    age INTEGER,
+    description TEXT
 );
 
 CREATE TABLE messages (
@@ -12,5 +13,6 @@ CREATE TABLE messages (
     sender_id INTEGER NOT NULL REFERENCES users(id),
     message TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-    edited_at TIMESTAMP
+    edited_at TIMESTAMP,
+    parent_id INTEGER REFERENCES messages(id)
 );

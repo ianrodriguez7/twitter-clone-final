@@ -79,7 +79,7 @@ def test_sql_injection_fails_real_credentials_work(tmp_path):
         assert good.status_code == 303  # redirected to Home on success
 
 
-# 4. Catch-a-bug test: a user cannot edit someone else's post (server-side check).
+# 4. Catch-a-bug test: a user cannot edit someone else's post.
 def test_cannot_edit_another_users_post(tmp_path):
     with _client(tmp_path) as client:
         client.post(

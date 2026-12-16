@@ -1,8 +1,8 @@
-"""Create the database if missing, and seed sample data when it is empty.
+"""Create the database if missing, migrate old ones, and seed sample data.
 
-Keeps existing data on startup (so Render data survives a normal restart),
-but always has something to show after a fresh start. Pagination needs 100+
-posts, so we seed 120.
+Keeps existing data on startup, adds any new columns (description, parent_id)
+to an older database, and seeds sample users, posts, and a few replies when
+the database is empty.
 """
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -11,12 +11,11 @@ import sqlite3
 
 from security import hash_password
 
-# (username, plain password) -- stored hashed. Handy for the demo/tests.
 SAMPLE_USERS = [
-    ("David", "soccer"),
-    ("Jack", "basketball"),
-    ("Ashley", "volleyball"),
-    ("Maria", "tennis"),
+    ("David", "soccer", "Midfielder. Lives for game day."),
+    ("Jack", "basketball", "Point guard and hype man."),
+    ("Ashley", "volleyball", "Outside hitter, team captain."),
+    ("Maria", "tennis", "Singles player, early riser."),
 ]
 
 SAMPLE_LINES = [
@@ -50,31 +49,59 @@ def initialize_database(database_path="social.db"):
     with closing(sqlite3.connect(database)) as connection:
         if fresh:
             connection.executescript(schema)
-        # Seed only when there are no users yet (keeps existing data intact).
+        _migrate(connection)
         count = connection.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if count == 0:
             _seed(connection)
         connection.commit()
 
 
+def _migrate(connection):
+    """Add columns to an older database so new features don't break it."""
+    user_cols = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    if "description" not in user_cols:
+        connection.execute("ALTER TABLE users ADD COLUMN description TEXT")
+    msg_cols = {row[1] for row in connection.execute("PRAGMA table_info(messages)")}
+    if "parent_id" not in msg_cols:
+        connection.execute("ALTER TABLE messages ADD COLUMN parent_id INTEGER")
+
+
 def _seed(connection):
     user_ids = []
-    for name, password in SAMPLE_USERS:
+    for name, password, description in SAMPLE_USERS:
         cur = connection.execute(
-            "INSERT INTO users (username, password) VALUES (?, ?)",
-            (name, hash_password(password)),
+            "INSERT INTO users (username, password, description) VALUES (?, ?, ?)",
+            (name, hash_password(password), description),
         )
         user_ids.append(cur.lastrowid)
 
     base = datetime(2026, 11, 1, 9, 0, 0)
-    for i in range(120):  # 120 posts so pagination has 3 full pages
+    post_ids = []
+    for i in range(120):  # 120 top-level posts so pagination has 3 pages
         sender = user_ids[i % len(user_ids)]
         line = SAMPLE_LINES[i % len(SAMPLE_LINES)]
         created = (base + timedelta(hours=i)).isoformat(sep=" ", timespec="seconds")
-        connection.execute(
+        cur = connection.execute(
             "INSERT INTO messages (sender_id, message, created_at) VALUES (?, ?, ?)",
             (sender, f"{line} (post #{i + 1})", created),
         )
+        post_ids.append(cur.lastrowid)
+
+    # A few replies on the two newest posts so the feature is visible.
+    replies = [
+        (post_ids[-1], user_ids[1], "Count me in!"),
+        (post_ids[-1], user_ids[2], "See you there."),
+        (post_ids[-2], user_ids[0], "That video was awesome."),
+    ]
+    reply_time = base + timedelta(hours=121)
+    for parent_id, sender, text in replies:
+        created = reply_time.isoformat(sep=" ", timespec="seconds")
+        connection.execute(
+            "INSERT INTO messages (sender_id, message, created_at, parent_id) "
+            "VALUES (?, ?, ?, ?)",
+            (sender, text, created, parent_id),
+        )
+        reply_time += timedelta(minutes=5)
 
 
 if __name__ == "__main__":

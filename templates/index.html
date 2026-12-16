@@ -3,7 +3,8 @@
 {% block title %}Home{% endblock %}
 
 {% block content %}
-    <img src="{{ url_for('static', path='CMS_Stags_and_Athenas_logo.svg') }}" alt="CMS Athletics" width="72">
+  {# --- keep YOUR logo line here; change the filename to match your file --- #}
+  <img src="{{ url_for('static', path='CMS_Stags_and_Athenas_logo.svg') }}" alt="CMS Athletics" width="72">
 
   <form method="get" action="/" class="search">
     <input name="q" value="{{ q }}" placeholder="Search posts">
@@ -20,10 +21,11 @@
       <article data-message-id="{{ message.id }}">
         <p>{{ message.message }}</p>
         <p class="meta">
-          {{ message.username }} ·
+          <a href="/user/{{ message.username }}">{{ message.username }}</a> ·
           <time datetime="{{ message.created_at }}">{{ message.readable_time }}</time>
           {% if message.edited_at %}<span class="edited">(edited)</span>{% endif %}
         </p>
+
         {% if user and message.sender_id == user.id %}
           <p class="controls">
             <a href="/edit_message/{{ message.id }}">Edit</a>
@@ -31,6 +33,24 @@
               <button>Delete</button>
             </form>
           </p>
+        {% endif %}
+
+        {# --- replies --- #}
+        {% for reply in message.replies %}
+          <div class="reply" data-message-id="{{ reply.id }}">
+            <p>{{ reply.message }}</p>
+            <p class="meta">
+              <a href="/user/{{ reply.username }}">{{ reply.username }}</a> ·
+              <time datetime="{{ reply.created_at }}">{{ reply.readable_time }}</time>
+            </p>
+          </div>
+        {% endfor %}
+
+        {% if user %}
+          <form method="post" action="/reply/{{ message.id }}" class="reply-form">
+            <input name="message" placeholder="Reply..." required>
+            <button>Reply</button>
+          </form>
         {% endif %}
       </article>
     {% endfor %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}{{ profile_user.username }}{% endblock %}
+
+{% block content %}
+  <h2>{{ profile_user.username }}</h2>
+
+  {% if profile_user.description %}
+    <p>{{ profile_user.description }}</p>
+  {% else %}
+    <p class="note">No description yet.</p>
+  {% endif %}
+
+  {% if is_owner %}
+    <form method="post" action="/user/{{ profile_user.username }}">
+      <label>Edit your description<br>
+        <textarea name="description" rows="2">{{ profile_user.description or "" }}</textarea>
+      </label>
+      <button>Save</button>
+    </form>
+  {% endif %}
+
+  <h3>Recent posts</h3>
+  {% if posts %}
+    {% for post in posts %}
+      <article data-message-id="{{ post.id }}">
+        <p>{{ post.message }}</p>
+        <p class="meta">
+          <time datetime="{{ post.created_at }}">{{ post.readable_time }}</time>
+          {% if post.edited_at %}<span class="edited">(edited)</span>{% endif %}
+        </p>
+      </article>
+    {% endfor %}
+  {% else %}
+    <p class="note">No posts yet.</p>
+  {% endif %}
+
+  <p><a href="/">&larr; Back to home</a></p>
+{% endblock %}

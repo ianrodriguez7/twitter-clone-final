@@ -1,10 +1,10 @@
-"""College Sports message board -- FastAPI + SQLite.
+"""CMS Sports Page message board -- FastAPI + SQLite.
 
 Server scaffolding (connect, create_app, lifespan) is from the starter.
 Everything inside create_app below is the final-project work: signup, login,
-logout, posting, and the three chosen features (edit/delete, search,
-pagination). Every query uses ? placeholders so form input is treated as
-data, never SQL, and Jinja autoescapes post text so raw HTML shows as text.
+logout, posting, plus chosen features (edit/delete, search, pagination) and
+extra features (profiles, replies). Every query uses ? placeholders so form
+input is treated as data, never SQL, and Jinja autoescapes text.
 """
 import os
 from contextlib import asynccontextmanager, contextmanager
@@ -45,13 +45,11 @@ def readable(created_at):
 def create_app(database_path="social.db"):
     @asynccontextmanager
     async def lifespan(app):
-        # Build + seed the database when the server (or a TestClient) starts.
         initialize_database(app.state.database_path)
         yield
 
     app = FastAPI(lifespan=lifespan)
     app.state.database_path = Path(database_path).resolve()
-    # Signed-cookie sessions. Render sets SECRET_KEY; dev falls back locally.
     app.add_middleware(
         SessionMiddleware,
         secret_key=os.environ.get("SECRET_KEY", "dev-secret-change-me"),
@@ -60,7 +58,6 @@ def create_app(database_path="social.db"):
     templates = Jinja2Templates(directory=HERE / "templates")
 
     def current_user(request, db):
-        """Return the signed-in user row, or None for a visitor."""
         uid = request.session.get("user_id")
         if uid is None:
             return None
@@ -69,7 +66,6 @@ def create_app(database_path="social.db"):
         ).fetchone()
 
     def render(request, name, context=None, db=None, status_code=200):
-        """Render a template, always providing `user` so the nav is correct."""
         context = dict(context or {})
         if "user" not in context:
             if db is not None:
@@ -85,15 +81,16 @@ def create_app(database_path="social.db"):
     def health():
         return {"status": "ready"}
 
-    # ---- Home feed: newest first, with search + pagination ----
+    # ---- Home feed: top-level posts, newest first, with search + pagination ----
     @app.get("/")
     def index(request: Request, q: str = "", page: int = 1):
         if page < 1:
             page = 1
         offset = (page - 1) * PAGE_SIZE
-        where, params = "", []
+        where = "WHERE messages.parent_id IS NULL"  # only top-level posts
+        params = []
         if q:
-            where = "WHERE messages.message LIKE ?"  # search feature
+            where += " AND messages.message LIKE ?"  # search feature
             params.append(f"%{q}%")
         with connect(request) as db:
             user = current_user(request, db)
@@ -112,15 +109,36 @@ def create_app(database_path="social.db"):
                 """,
                 params + [PAGE_SIZE, offset],
             ).fetchall()
-        messages = [
-            {**dict(r), "readable_time": readable(r["created_at"])} for r in rows
-        ]
+            posts = [
+                {**dict(r), "readable_time": readable(r["created_at"])} for r in rows
+            ]
+            # Replies feature: load replies for the posts being shown.
+            replies_by_parent = {}
+            if posts:
+                ids = [p["id"] for p in posts]
+                marks = ",".join("?" for _ in ids)
+                for r in db.execute(
+                    f"""
+                    SELECT messages.id, messages.message, messages.created_at,
+                           messages.parent_id, users.username
+                    FROM messages
+                    JOIN users ON messages.sender_id = users.id
+                    WHERE messages.parent_id IN ({marks})
+                    ORDER BY messages.created_at ASC, messages.id ASC
+                    """,
+                    ids,
+                ).fetchall():
+                    replies_by_parent.setdefault(r["parent_id"], []).append(
+                        {**dict(r), "readable_time": readable(r["created_at"])}
+                    )
+            for p in posts:
+                p["replies"] = replies_by_parent.get(p["id"], [])
         return render(
             request,
             "index.html",
             {
                 "user": user,
-                "messages": messages,
+                "messages": posts,
                 "q": q,
                 "page": page,
                 "has_prev": page > 1,
@@ -144,17 +162,13 @@ def create_app(database_path="social.db"):
         username = username.strip()
         if not username or not password:
             return render(
-                request,
-                "create_user.html",
-                {"error": "Username and password are required."},
-                status_code=400,
+                request, "create_user.html",
+                {"error": "Username and password are required."}, status_code=400,
             )
         if password != confirm:
             return render(
-                request,
-                "create_user.html",
-                {"error": "The passwords do not match."},
-                status_code=400,
+                request, "create_user.html",
+                {"error": "The passwords do not match."}, status_code=400,
             )
         with connect(request) as db:
             taken = db.execute(
@@ -162,11 +176,8 @@ def create_app(database_path="social.db"):
             ).fetchone()
             if taken:
                 return render(
-                    request,
-                    "create_user.html",
-                    {"error": "That username is already taken."},
-                    db=db,
-                    status_code=400,
+                    request, "create_user.html",
+                    {"error": "That username is already taken."}, db=db, status_code=400,
                 )
             cur = db.execute(
                 "INSERT INTO users (username, password) VALUES (?, ?)",
@@ -182,9 +193,7 @@ def create_app(database_path="social.db"):
 
     @app.post("/login")
     def login_submit(
-        request: Request,
-        username: str = Form(...),
-        password: str = Form(...),
+        request: Request, username: str = Form(...), password: str = Form(...)
     ):
         with connect(request) as db:
             row = db.execute(
@@ -192,11 +201,8 @@ def create_app(database_path="social.db"):
             ).fetchone()
             if row is None or not verify_password(password, row["password"]):
                 return render(
-                    request,
-                    "login.html",
-                    {"error": "Wrong username or password."},
-                    db=db,
-                    status_code=401,
+                    request, "login.html",
+                    {"error": "Wrong username or password."}, db=db, status_code=401,
                 )
             request.session["user_id"] = row["id"]
         return RedirectResponse("/", status_code=303)
@@ -219,7 +225,7 @@ def create_app(database_path="social.db"):
     def create_message_submit(request: Request, message: str = Form(...)):
         with connect(request) as db:
             user = current_user(request, db)
-            if user is None:  # logged-out posts are rejected
+            if user is None:
                 return RedirectResponse("/login", status_code=303)
             text = message.strip()
             if text:
@@ -229,7 +235,74 @@ def create_app(database_path="social.db"):
                 )
         return RedirectResponse("/", status_code=303)
 
-    # ---- Edit own post (ownership checked on the server) ----
+    # ---- Reply to a post (extra feature) ----
+    @app.post("/reply/{message_id}")
+    def reply(request: Request, message_id: int, message: str = Form(...)):
+        with connect(request) as db:
+            user = current_user(request, db)
+            if user is None:
+                return RedirectResponse("/login", status_code=303)
+            parent = db.execute(
+                "SELECT id FROM messages WHERE id = ? AND parent_id IS NULL",
+                (message_id,),
+            ).fetchone()
+            text = message.strip()
+            if parent and text:
+                db.execute(
+                    "INSERT INTO messages (sender_id, message, parent_id) "
+                    "VALUES (?, ?, ?)",
+                    (user["id"], text, message_id),
+                )
+        return RedirectResponse("/", status_code=303)
+
+    # ---- Profile page (extra feature) ----
+    @app.get("/user/{username}")
+    def profile(request: Request, username: str):
+        with connect(request) as db:
+            viewer = current_user(request, db)
+            owner = db.execute(
+                "SELECT id, username, description FROM users WHERE username = ?",
+                (username,),
+            ).fetchone()
+            if owner is None:
+                return RedirectResponse("/", status_code=303)
+            rows = db.execute(
+                """
+                SELECT id, message, created_at, edited_at
+                FROM messages
+                WHERE sender_id = ? AND parent_id IS NULL
+                ORDER BY created_at DESC, id DESC
+                LIMIT 20
+                """,
+                (owner["id"],),
+            ).fetchall()
+            posts = [
+                {**dict(r), "readable_time": readable(r["created_at"])} for r in rows
+            ]
+            is_owner = viewer is not None and viewer["id"] == owner["id"]
+            return render(
+                request,
+                "profile.html",
+                {"profile_user": owner, "posts": posts, "is_owner": is_owner},
+                db=db,
+            )
+
+    @app.post("/user/{username}")
+    def update_profile(request: Request, username: str, description: str = Form("")):
+        with connect(request) as db:
+            viewer = current_user(request, db)
+            owner = db.execute(
+                "SELECT id FROM users WHERE username = ?", (username,)
+            ).fetchone()
+            if viewer is None or owner is None or viewer["id"] != owner["id"]:
+                return RedirectResponse(f"/user/{username}", status_code=303)
+            db.execute(
+                "UPDATE users SET description = ? WHERE id = ?",
+                (description.strip(), owner["id"]),
+            )
+        return RedirectResponse(f"/user/{username}", status_code=303)
+
+    # ---- Edit own post ----
     @app.get("/edit_message/{message_id}")
     def edit_message_form(request: Request, message_id: int):
         with connect(request) as db:

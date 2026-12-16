@@ -1,4 +1,4 @@
-/*CMS Sports Page, with a red & gold boxed title. */
+/* Simple styles for the CMS Sports Page, with a red & gold boxed title. */
 body {
   font-family: sans-serif;
   max-width: 40rem;
@@ -6,7 +6,7 @@ body {
   padding: 1rem;
 }
 
-/* Red text in a gold box */
+/* Red text in a gold box -- the one fancy touch */
 h1 {
   text-align: center;
   color: #b31919;              /* red */
@@ -35,4 +35,23 @@ article {
 .error {
   color: #b31919;
   font-weight: bold;
+}
+
+/* Replies nested under a post */
+.reply {
+  margin: 0.5rem 0 0 1.5rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid #e8b923;
+}
+
+.reply .meta {
+  font-size: 0.8rem;
+}
+
+.reply-form {
+  margin-top: 0.5rem;
+}
+
+.reply-form input {
+  width: 60%;
 }
